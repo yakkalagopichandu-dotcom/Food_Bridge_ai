@@ -1,0 +1,125 @@
+// FoodBridge AI — Prisma schema
+// Run `npm run prisma:migrate` after setting DATABASE_URL in .env (Neon PostgreSQL)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  DONOR
+  NGO
+  VOLUNTEER
+  ADMIN
+}
+
+enum FoodCategory {
+  COOKED_FOOD
+  RAW_INGREDIENTS
+  BAKERY
+  PACKAGED
+  FRUITS_VEGETABLES
+  DAIRY
+  OTHER
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum DonationStatus {
+  AVAILABLE
+  RESERVED
+  PICKED_UP
+  DELIVERED
+  EXPIRED
+  CANCELLED
+}
+
+enum ClaimStatus {
+  CLAIMED
+  PICKED_UP
+  DELIVERED
+  CANCELLED
+}
+
+model User {
+  id               String   @id @default(cuid())
+  clerkId          String   @unique
+  email            String   @unique
+  name             String
+  phone            String?
+  role             Role     @default(DONOR)
+  organizationName String?
+  address          String?
+  lat              Float?
+  lng              Float?
+  // NGO-only: how many meals they can realistically receive/handle at once
+  capacity         Int?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  donations Donation[] @relation("DonorDonations")
+  claims    Claim[]    @relation("NgoClaims")
+}
+
+model Donation {
+  id             String         @id @default(cuid())
+  donor          User           @relation("DonorDonations", fields: [donorId], references: [id])
+  donorId        String
+
+  foodName       String
+  description    String?
+  quantityLabel  String // free text e.g. "50 meals" (kept for display)
+  servings       Int? // AI/estimated numeric servings
+  category       FoodCategory   @default(OTHER)
+  priority       Priority       @default(MEDIUM)
+
+  imageUrl       String?
+
+  pickupAddress  String
+  lat            Float
+  lng            Float
+
+  preparedAt     DateTime?
+  ambientNote    String? // e.g. "kept refrigerated", "room temperature outdoors"
+  expiryTime     DateTime // last safe pickup time
+
+  contactNumber  String
+
+  aiSummary      String?
+  aiImpactNote   String? // e.g. "Could provide ~50 meals"
+
+  status         DonationStatus @default(AVAILABLE)
+
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  claims         Claim[]
+
+  @@index([status])
+  @@index([category])
+  @@index([expiryTime])
+}
+
+model Claim {
+  id          String      @id @default(cuid())
+  donation    Donation    @relation(fields: [donationId], references: [id])
+  donationId  String
+  ngo         User        @relation("NgoClaims", fields: [ngoId], references: [id])
+  ngoId       String
+  status      ClaimStatus @default(CLAIMED)
+  notes       String?
+  claimedAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@index([donationId])
+  @@index([ngoId])
+}
